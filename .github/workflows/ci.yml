@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.1
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive terraform
+      - name: Initialize Terraform without a backend
+        working-directory: terraform
+        run: terraform init -backend=false -input=false
+      - name: Validate Terraform configuration
+        working-directory: terraform
+        run: terraform validate
+      - name: Build application image
+        run: docker build --tag fargate-platform-demo:ci .

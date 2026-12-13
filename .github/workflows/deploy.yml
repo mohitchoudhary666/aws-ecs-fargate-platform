@@ -1,0 +1,75 @@
+name: Deploy to ECS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build and deploy image
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_NAME }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER_NAME }}
+      ECS_SERVICE: ${{ vars.ECS_SERVICE_NAME }}
+      TASK_FAMILY: ${{ vars.TASK_DEFINITION_FAMILY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure short-lived AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Sign in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push immutable release image
+        id: image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          IMAGE_URI="$REGISTRY/$ECR_REPOSITORY:release-$RELEASE_SHA"
+          docker build --pull --tag "$IMAGE_URI" .
+          docker push "$IMAGE_URI"
+          echo "uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+      - name: Register task definition with the new image
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_FAMILY" \
+            --query taskDefinition \
+            --output json > task-definition-current.json
+
+          jq --arg image "$IMAGE_URI" --arg releaseSha "$RELEASE_SHA" '
+            .containerDefinitions |= map(
+              if .name == "app" then
+                (del(.command)
+                  | .image = $image
+                  | .environment = ((.environment // [] | map(select(.name != "RELEASE_SHA")))
+                    + [{"name":"RELEASE_SHA","value":$releaseSha}]))
+              else . end
+            )
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                  .compatibilities, .registeredAt, .registeredBy)
+          ' task-definition-current.json > task-definition-release.json
+
+          TASK_DEFINITION_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-definition-release.json \
+            --query taskDefinition.taskDefinitionArn \
+            --output text)
+
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "$TASK_DEFINITION_ARN" > /dev/null
+          echo "Registered $TASK_DEFINITION_ARN"
+      - name: Wait for service stability
+        run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
