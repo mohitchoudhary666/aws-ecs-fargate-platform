@@ -13,12 +13,16 @@ resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
   enable_dns_support   = true
-  tags                 = { Name = "${local.name_prefix}-vpc" }
+  tags = {
+    Name = "${local.name_prefix}-vpc"
+  }
 }
 
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
-  tags   = { Name = "${local.name_prefix}-igw" }
+  tags = {
+    Name = "${local.name_prefix}-igw"
+  }
 }
 
 resource "aws_subnet" "public" {
@@ -27,7 +31,10 @@ resource "aws_subnet" "public" {
   cidr_block              = local.public_cidrs[count.index]
   availability_zone       = local.azs[count.index]
   map_public_ip_on_launch = true
-  tags                    = { Name = "${local.name_prefix}-public-${count.index + 1}", Tier = "public" }
+  tags = {
+    Name = "${local.name_prefix}-public-${count.index + 1}"
+    Tier = "public"
+  }
 }
 
 resource "aws_subnet" "private" {
@@ -35,7 +42,10 @@ resource "aws_subnet" "private" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = local.private_cidrs[count.index]
   availability_zone = local.azs[count.index]
-  tags              = { Name = "${local.name_prefix}-private-${count.index + 1}", Tier = "private" }
+  tags = {
+    Name = "${local.name_prefix}-private-${count.index + 1}"
+    Tier = "private"
+  }
 }
 
 resource "aws_route_table" "public" {
@@ -44,7 +54,9 @@ resource "aws_route_table" "public" {
     cidr_block = "0.0.0.0/0"
     gateway_id = aws_internet_gateway.main.id
   }
-  tags = { Name = "${local.name_prefix}-public" }
+  tags = {
+    Name = "${local.name_prefix}-public"
+  }
 }
 
 resource "aws_route_table_association" "public" {
@@ -55,14 +67,18 @@ resource "aws_route_table_association" "public" {
 
 resource "aws_eip" "nat" {
   domain = "vpc"
-  tags   = { Name = "${local.name_prefix}-nat" }
+  tags = {
+    Name = "${local.name_prefix}-nat"
+  }
 }
 
 resource "aws_nat_gateway" "main" {
   allocation_id = aws_eip.nat.id
   subnet_id     = aws_subnet.public[0].id
   depends_on    = [aws_internet_gateway.main]
-  tags          = { Name = "${local.name_prefix}-nat" }
+  tags = {
+    Name = "${local.name_prefix}-nat"
+  }
 }
 
 resource "aws_route_table" "private" {
@@ -72,7 +88,9 @@ resource "aws_route_table" "private" {
     cidr_block     = "0.0.0.0/0"
     nat_gateway_id = aws_nat_gateway.main.id
   }
-  tags = { Name = "${local.name_prefix}-private-${count.index + 1}" }
+  tags = {
+    Name = "${local.name_prefix}-private-${count.index + 1}"
+  }
 }
 
 resource "aws_route_table_association" "private" {
@@ -100,7 +118,9 @@ resource "aws_security_group" "alb" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  tags = { Name = "${local.name_prefix}-alb" }
+  tags = {
+    Name = "${local.name_prefix}-alb"
+  }
 }
 
 resource "aws_security_group" "service" {
@@ -122,7 +142,9 @@ resource "aws_security_group" "service" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  tags = { Name = "${local.name_prefix}-service" }
+  tags = {
+    Name = "${local.name_prefix}-service"
+  }
 }
 
 resource "aws_lb" "app" {
@@ -131,7 +153,9 @@ resource "aws_lb" "app" {
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb.id]
   subnets            = aws_subnet.public[*].id
-  tags               = { Name = "${local.name_prefix}-alb" }
+  tags = {
+    Name = "${local.name_prefix}-alb"
+  }
 }
 
 resource "aws_lb_target_group" "app" {
@@ -150,7 +174,9 @@ resource "aws_lb_target_group" "app" {
     healthy_threshold   = 2
     unhealthy_threshold = 3
   }
-  tags = { Name = "${local.name_prefix}-targets" }
+  tags = {
+    Name = "${local.name_prefix}-targets"
+  }
 }
 
 resource "aws_lb_listener" "http" {
@@ -172,7 +198,9 @@ resource "aws_ecr_repository" "app" {
   encryption_configuration {
     encryption_type = "AES256"
   }
-  tags = { Name = "${local.name_prefix}-app" }
+  tags = {
+    Name = "${local.name_prefix}-app"
+  }
 }
 
 resource "aws_ecr_lifecycle_policy" "app" {
@@ -187,7 +215,9 @@ resource "aws_ecr_lifecycle_policy" "app" {
         countType     = "imageCountMoreThan"
         countNumber   = 20
       }
-      action = { type = "expire" }
+      action = {
+        type = "expire"
+      }
     }]
   })
 }
@@ -195,7 +225,9 @@ resource "aws_ecr_lifecycle_policy" "app" {
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${local.name_prefix}"
   retention_in_days = 14
-  tags              = { Name = "${local.name_prefix}-logs" }
+  tags = {
+    Name = "${local.name_prefix}-logs"
+  }
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -204,7 +236,9 @@ resource "aws_ecs_cluster" "main" {
     name  = "containerInsights"
     value = "enabled"
   }
-  tags = { Name = local.name_prefix }
+  tags = {
+    Name = local.name_prefix
+  }
 }
 
 resource "aws_iam_role" "execution" {
@@ -213,11 +247,15 @@ resource "aws_iam_role" "execution" {
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
-      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Principal = {
+        Service = "ecs-tasks.amazonaws.com"
+      }
       Action = "sts:AssumeRole"
     }]
   })
-  tags = { Name = "${local.name_prefix}-execution" }
+  tags = {
+    Name = "${local.name_prefix}-execution"
+  }
 }
 
 resource "aws_iam_role_policy_attachment" "execution" {
@@ -231,11 +269,15 @@ resource "aws_iam_role" "task" {
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
-      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Principal = {
+        Service = "ecs-tasks.amazonaws.com"
+      }
       Action = "sts:AssumeRole"
     }]
   })
-  tags = { Name = "${local.name_prefix}-task" }
+  tags = {
+    Name = "${local.name_prefix}-task"
+  }
 }
 
 resource "aws_ecs_task_definition" "app" {
@@ -266,7 +308,9 @@ resource "aws_ecs_task_definition" "app" {
       }
     }
   }])
-  tags = { Name = "${local.name_prefix}-task" }
+  tags = {
+    Name = "${local.name_prefix}-task"
+  }
 }
 
 resource "aws_ecs_service" "app" {
@@ -299,7 +343,9 @@ resource "aws_ecs_service" "app" {
     rollback = true
   }
   depends_on = [aws_lb_listener.http, aws_iam_role_policy_attachment.execution]
-  tags       = { Name = local.name_prefix }
+  tags = {
+    Name = local.name_prefix
+  }
 }
 
 resource "aws_appautoscaling_target" "ecs" {
@@ -341,7 +387,9 @@ resource "aws_cloudwatch_metric_alarm" "cpu_high" {
     ServiceName = aws_ecs_service.app.name
   }
   treat_missing_data = "notBreaching"
-  tags               = { Name = "${local.name_prefix}-cpu-high" }
+  tags = {
+    Name = "${local.name_prefix}-cpu-high"
+  }
 }
 
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
@@ -359,5 +407,8 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
     TargetGroup  = aws_lb_target_group.app.arn_suffix
   }
   treat_missing_data = "notBreaching"
-  tags               = { Name = "${local.name_prefix}-alb-5xx" }
+  tags = {
+    Name = "${local.name_prefix}-alb-5xx"
+  }
 }
+
